@@ -7,10 +7,10 @@ description: Search live job postings and detect a company's tech stack with the
 
 JobsPipe is a developer API with two functions over one host and one key:
 
-1. **Job search** — live, normalized job postings from 30+ ATS and job-board
+1. **Job search**: live, normalized job postings from 30+ ATS and job-board
    sources (Workday, Greenhouse, Lever, Ashby, LinkedIn, and more), normalized
    into one JSON schema.
-2. **Tech search (stack scan)** — detect the technologies a given domain runs
+2. **Tech search (stack scan)**: detect the technologies a given domain runs
    (frameworks, CDNs, analytics, payments, and more), with confidence scores.
 
 Base URL: `https://api.jobspipe.dev`
@@ -41,7 +41,7 @@ export JOBSPIPE_API_KEY=jp_live_YOUR_KEY
 
 ## Install the CLI
 
-Installing this skill does **not** install the CLI — `npx skills add` only
+Installing this skill does **not** install the CLI. `npx skills add` only
 copies this file. Install the CLI once (global), so the `jobspipe` command is
 on PATH, then set your key:
 
@@ -55,7 +55,7 @@ Then `jobspipe jobs ...` and `jobspipe stack ...` work directly. Run
 Can't install globally? Prefix any command with `npx -y`, e.g.
 `npx -y jobspipe-cli jobs --limit 1`. No Node at all? Use the `curl` examples below.
 
-## Function 1 — Job search
+## Function 1: Job search
 
 `POST /v1/jobs/search`. The body is a JSON object of filters. All fields are
 optional and combine with AND. Array filters ending in `_or` match any value.
@@ -94,7 +94,7 @@ Common filters: `job_title_or`, `job_title_not`, `description_or`
 `job_country_code_or`, `region_or` (US states and Canadian provinces as ISO
 3166-2 codes, e.g. `["US-NY","CA-ON"]`), `city_or` (whole city names,
 spellings normalised: `["Munich"]` also finds München), `remote`, `work_arrangement_or`
-(any of `remote`, `hybrid`, `onsite` — partial coverage, see below),
+(any of `remote`, `hybrid`, `onsite`, partial coverage, see below),
 `posted_at_max_age_days`, `posted_at_gte` and
 `posted_at_lte` (`YYYY-MM-DD`), `company_name_or`,
 `company_name_partial_match_or`, `job_seniority_or`, `employment_type_or`
@@ -171,10 +171,10 @@ Response:
 }
 ```
 
-`limit` is capped by your plan (free 25, builder 100, scale 500). Paginate with
-`offset` (or follow `metadata.next_cursor`) until fewer than `limit` rows return.
+`limit` is capped silently by your plan (free 25, builder 100, scale 500). Paginate
+by sending `metadata.next_cursor` back as `cursor` until `metadata.next_cursor` is null.
 
-## Function 2 — Tech search (stack scan)
+## Function 2: Tech search (stack scan)
 
 `POST /v1/stack/scan`. Give a domain and get the technologies detected on it.
 `mode` is optional: `auto` (default, fast HTTP then headless render if thin),
@@ -227,12 +227,12 @@ that detects nothing costs nothing.
 
 Both functions return `{ "error": "..." }` with these statuses:
 
-- `400` — invalid domain (stack scan only).
-- `401` — missing or invalid API key.
-- `402` — monthly request quota exceeded.
-- `429` — per-second rate limit exceeded. Slow down and retry.
-- `502` — scanner failed (stack scan). Retry or try `--mode render`.
-- `504` — upstream timed out. Retry.
+- `400`: invalid domain (stack scan only).
+- `401`: missing or invalid API key.
+- `402`: the account is out of credits. The body carries a `checkout_url` to buy more.
+- `429`: per-second rate limit exceeded. Slow down and retry.
+- `502`: scanner failed (stack scan). Retry or try `--mode render`.
+- `504`: upstream timed out. Retry.
 
 ## Notes
 

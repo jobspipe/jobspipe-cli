@@ -3,8 +3,8 @@
 The CLI and agent skill for the [JobsPipe](https://jobspipe.dev) API. Two
 functions, one host, one key:
 
-- **Job search** — live, normalized job postings from 30+ sources.
-- **Tech search** — detect the tech stack a domain runs.
+- **Job search**: live, normalized job postings from 30+ sources.
+- **Tech search**: detect the tech stack a domain runs.
 
 ## Install
 
