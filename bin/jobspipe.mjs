@@ -145,9 +145,9 @@ function fail(message) {
   process.exit(1);
 }
 
-function hintForStatus(status) {
+export function hintForStatus(status) {
   if (status === 401) return "check JOBSPIPE_API_KEY (free key: https://jobspipe.dev/signup)";
-  if (status === 402) return "monthly request quota exceeded for your plan";
+  if (status === 402) return "the account is out of credits, buy more at https://jobspipe.dev/pricing";
   if (status === 429) return "per-second rate limit exceeded, slow down and retry";
   if (status === 502) return "scanner failed, retry or try --mode render";
   if (status === 504) return "upstream timed out, retry the request";
@@ -175,7 +175,7 @@ async function request(baseUrl, apiKey, path, body) {
   if (!response.ok) {
     const hint = hintForStatus(response.status);
     const detail = text || response.statusText;
-    fail(`${response.status} ${detail}${hint ? ` — ${hint}` : ""}`);
+    fail(`${response.status} ${detail}${hint ? ` (${hint})` : ""}`);
   }
   return text;
 }
@@ -204,7 +204,7 @@ async function runStack(flags, positionals) {
   output(await request(baseUrl, apiKey, "/v1/stack/scan", body));
 }
 
-const HELP = `jobspipe — search jobs and scan tech stacks via the JobsPipe API
+export const HELP = `jobspipe: search jobs and scan tech stacks with the JobsPipe API
 
 Usage:
   jobspipe jobs [filters-json] [flags]     POST /v1/jobs/search
@@ -218,6 +218,7 @@ Jobs flags (repeatable where shown):
   --title T              match job titles
   --exclude-title T      exclude job titles
   --description T        match description text, e.g. a skill or tech
+  --exclude-description T  exclude description text
   --country CC           ISO country code, e.g. US
   --exclude-country CC   exclude ISO country code
   --location T           match job city or region, e.g. Seattle or WA
@@ -227,9 +228,10 @@ Jobs flags (repeatable where shown):
   --seniority LEVEL      seniority level
   --employment-type T    full-time | part-time | contract | temporary | internship
   --source S             source platform, e.g. linkedin
+  --exclude-source S     exclude a source platform, e.g. indeed
   --remote | --no-remote
   --work-arrangement A   remote | hybrid | onsite (matches only postings that
-                         state one, about 21% — use --remote for breadth)
+                         state one, about 21%. Use --remote for breadth)
   --hybrid | --onsite    shorthand for --work-arrangement
   --max-age-days N       only postings newer than N days
   --since YYYY-MM-DD --until YYYY-MM-DD
@@ -260,7 +262,7 @@ function main() {
   }
   if (command === "jobs") return runJobs(flags, positionals);
   if (command === "stack") return runStack(flags, positionals);
-  fail(`unknown command "${command}" — run "jobspipe --help"`);
+  fail(`unknown command "${command}", run "jobspipe --help"`);
 }
 
 // ponytail: realpathSync resolves the bin symlink npm creates, else argv[1]

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildFilters, parseArgs } from "../bin/jobspipe.mjs";
+import { readFileSync } from "node:fs";
+import { HELP, buildFilters, hintForStatus, parseArgs } from "../bin/jobspipe.mjs";
 
 test("parseArgs separates command, repeatable values and boolean flags", () => {
   const { positionals, flags } = parseArgs([
@@ -81,4 +82,36 @@ test("buildFilters honors --no-remote", () => {
 
 test("buildFilters returns an empty object with no flags", () => {
   assert.deepEqual(buildFilters({}), {});
+});
+
+test("--help lists every flag buildFilters maps", () => {
+  for (const flag of ["--exclude-description", "--exclude-source", "--source", "--region", "--work-arrangement"]) {
+    assert.ok(HELP.includes(flag), `help is missing ${flag}`);
+  }
+});
+
+test("a 402 says the account is out of credits, not that a monthly request quota ran out", () => {
+  assert.match(hintForStatus(402), /out of credits/);
+  assert.doesNotMatch(hintForStatus(402), /monthly request quota/);
+});
+
+test("the CLI, its help and its skill docs use no em dashes or semicolons in prose", () => {
+  const prose = (text) => text.replace(/```[\s\S]*?```/g, "").replace(/`[^`]*`/g, "");
+  assert.ok(!HELP.includes("\u2014"), "help has an em dash");
+  for (const file of ["SKILL.md", "README.md", "AGENTS.md"]) {
+    const text = prose(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
+    assert.ok(!text.includes("\u2014"), `${file} has an em dash`);
+    assert.ok(!/;\s/.test(text), `${file} has a semicolon in prose`);
+  }
+});
+
+test("the skill does not call a 402 a monthly request quota", () => {
+  const skill = readFileSync(new URL("../SKILL.md", import.meta.url), "utf8");
+  assert.doesNotMatch(skill, /monthly request quota/);
+});
+
+test("the skill stops paging on a null next_cursor, not on a short page: a limit above the plan's page size is capped silently", () => {
+  const skill = readFileSync(new URL("../SKILL.md", import.meta.url), "utf8");
+  assert.doesNotMatch(skill, /until fewer than `limit` rows return/);
+  assert.match(skill, /until `metadata\.next_cursor` is null/);
 });
