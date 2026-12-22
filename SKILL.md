@@ -7,7 +7,7 @@ description: Search live job postings and detect a company's tech stack with the
 
 JobsPipe is a developer API with two functions over one host and one key:
 
-1. **Job search**: live, normalized job postings from 30+ ATS and job-board
+1. **Job search**: live, normalized job postings from 60+ ATS and job-board
    sources (Workday, Greenhouse, Lever, Ashby, LinkedIn, and more), normalized
    into one JSON schema.
 2. **Tech search (stack scan)**: detect the technologies a given domain runs
