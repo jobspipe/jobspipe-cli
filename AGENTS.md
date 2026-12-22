@@ -4,7 +4,7 @@ Instructions for AI coding agents working with the JobsPipe API and this CLI.
 
 JobsPipe is a developer API with two functions over one host and one key:
 
-1. **Job search**: live, normalized job postings from 30+ ATS and job-board
+1. **Job search**: live, normalized job postings from 60+ ATS and job-board
    sources (Workday, Greenhouse, Lever, Ashby, LinkedIn, and more), keyed per
    source.
 2. **Tech search (stack scan)**: detect the technologies a domain runs, with
