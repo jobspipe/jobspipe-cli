@@ -29,6 +29,20 @@ const REFUSED = [
   ["count with no dimension", ["count", "--title", "rust"], /--by/],
   ["salary with neither title nor occupation", ["salary", "--country", "US"], /--title/],
   ["changes with no date", ["changes", "123"], /--since/],
+  ["a country name, giving its code", ["jobs", "--country", "Germany", "--title", "rust"], /--country.*"Germany".*DE/],
+  ["a country name in any case", ["jobs", "--country", "united kingdom", "--title", "rust"], /GB/],
+  ["a three-letter country code", ["jobs", "--country", "USA", "--title", "rust"], /\bUS\b/],
+  ["UK, which is not the ISO code", ["jobs", "--country", "uk", "--title", "rust"], /GB/],
+  ["a code no country has", ["jobs", "--country", "ZZ", "--title", "rust"], /two-letter/],
+  ["a group of countries", ["jobs", "--country", "EU", "--title", "rust"], /two-letter/],
+  ["several countries in one value", ["jobs", "--country", "DE,FR", "--title", "rust"], /repeat --country/],
+  ["a country name to exclude", ["jobs", "--exclude-country", "France", "--title", "rust"], /--exclude-country.*FR/],
+  ["a country name for count", ["count", "--by", "city", "--country", "Germany"], /DE/],
+  ["a country name for companies", ["companies", "--country", "Germany"], /DE/],
+  ["a country name for salary", ["salary", "--title", "nurse", "--country", "Germany"], /DE/],
+  ["a country name for tech", ["tech", "snowflake", "--country", "Germany"], /DE/],
+  ["a country name in a JSON filter", ["jobs", '{"job_country_code_or":["Germany"]}'], /job_country_code_or.*DE/],
+  ["a country name to exclude in a JSON filter", ["jobs", '{"job_title_or":["rust"],"job_country_code_not":["France"]}'], /job_country_code_not.*FR/],
 ];
 for (const [name, args, message] of REFUSED) {
   test(`refuses ${name} and sends nothing`, () =>
@@ -309,3 +323,19 @@ for (const [name, reply] of [
       assert.equal(api.requests.length, 1);
     }));
 }
+
+test("every country code the API can hold is accepted, in either case", () =>
+  withApi(undefined, async (api) => {
+    const codes = ["us", "GB", "de", "XK", "TW", "HK", "PR", "GF", "BQ", "SS"];
+    const result = await run(["jobs", ...codes.flatMap((code) => ["--country", code])], { api });
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(api.requests[0].body.job_country_code_or, codes.map((code) => code.toUpperCase()));
+  }));
+
+test("country codes in a JSON filter are sent as written", () =>
+  withApi(undefined, async (api) => {
+    const filter = { job_country_code_or: ["DE", "us"] };
+    const result = await run(["jobs", JSON.stringify(filter)], { api });
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual(api.requests[0].body, filter);
+  }));
