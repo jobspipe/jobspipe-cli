@@ -1,8 +1,10 @@
+import "./isolate.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { run, tempHome, withApi } from "./helpers.mjs";
+import { BIN, run, tempHome, withApi } from "./helpers.mjs";
 
 const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
@@ -339,3 +341,31 @@ test("country codes in a JSON filter are sent as written", () =>
     assert.equal(result.code, 0, result.stderr);
     assert.deepEqual(api.requests[0].body, filter);
   }));
+
+test("an error message from the API cannot send escape codes to the terminal", () =>
+  withApi(() => ({ status: 400, body: { error: "bad\u001b[2J\u001b]0;x\u0007 filter\u009b1m" } }), async (api) => {
+    const { stderr } = await run(["account"], { api });
+    assert.equal(stderr, "jobspipe: 400 bad filter\n");
+  }));
+
+function readOneLine(args, env) {
+  return new Promise((resolve) => {
+    const child = spawn("/bin/sh", ["-c", `"$@" 2>"$ERRORS" | head -1; echo done`, "sh", process.execPath, BIN, ...args], { env });
+    let stdout = "";
+    child.stdout.on("data", (chunk) => (stdout += chunk));
+    child.on("close", () => resolve(stdout));
+  });
+}
+
+test("a reader that leaves early, such as head, ends the command quietly", () => {
+  const data = Array.from({ length: 3000 }, (_, i) => ({ id: `${i}`, description: "x".repeat(500) }));
+  return withApi(() => ({ body: { data } }), async (api) => {
+    const home = tempHome();
+    const errors = join(home, "errors");
+    const env = { PATH: process.env.PATH, HOME: home, JOBSPIPE_BASE_URL: api.url, JOBSPIPE_API_KEY: "jp_live_test", ERRORS: errors };
+    for (const extra of [["--jsonl"], [], ["--agent", "--full"]]) {
+      assert.match(await readOneLine(["jobs", "--title", "x", ...extra], env), /done/);
+      assert.equal(readFileSync(errors, "utf8"), "");
+    }
+  });
+});
