@@ -1,11 +1,14 @@
+import "./isolate.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { run, tempHome } from "./helpers.mjs";
 import { newPicker, pressKey } from "../lib/picker.mjs";
 
 const SKILL = readFileSync(new URL("../SKILL.md", import.meta.url), "utf8");
+const REFERENCE = readFileSync(new URL("../reference/api.md", import.meta.url), "utf8");
 const MCP_URL = "https://mcp.jobspipe.dev/mcp";
 
 function put(home, path, text = "") {
@@ -38,7 +41,10 @@ test("setup --yes adds the skill and the hosted MCP server to every agent it fin
   const home = homeWith(".claude", ".codex", ".cursor");
   const result = await setup(home, "--yes");
   assert.equal(result.code, 0, result.stderr);
-  for (const path of [".claude/skills", ".agents/skills", ".cursor/skills"]) assert.equal(read(home, `${path}/jobspipe/SKILL.md`), SKILL);
+  for (const path of [".claude/skills", ".agents/skills", ".cursor/skills"]) {
+    assert.equal(read(home, `${path}/jobspipe/SKILL.md`), SKILL);
+    assert.equal(read(home, `${path}/jobspipe/reference/api.md`), REFERENCE);
+  }
   assert.deepEqual(JSON.parse(read(home, ".claude.json")), { mcpServers: { jobspipe: { type: "http", url: MCP_URL } } });
   assert.deepEqual(JSON.parse(read(home, ".cursor/mcp.json")), { mcpServers: { jobspipe: { url: MCP_URL } } });
   assert.match(read(home, ".codex/config.toml"), /\[mcp_servers\.jobspipe\]\nurl = "https:\/\/mcp\.jobspipe\.dev\/mcp"/);
@@ -214,6 +220,7 @@ test("setup status lists what is installed and what changed since", async () => 
   assert.deepEqual(items.map(({ clients, kind, state }) => ({ clients, kind, state })), [
     { clients: ["claude-code"], kind: "mcp", state: "installed" },
     { clients: ["claude-code"], kind: "skill", state: "changed" },
+    { clients: ["claude-code"], kind: "reference", state: "installed" },
   ]);
 });
 
@@ -222,18 +229,80 @@ test("setup refresh updates an old skill and does not bring back a deleted one",
   await setup(home, "--yes");
   const old = "old release";
   const statePath = join(home, ".config/jobspipe/managed.json");
-  const { createHash } = await import("node:crypto");
   const state = JSON.parse(readFileSync(statePath, "utf8"));
   const key = Object.keys(state).find((name) => name.includes(".claude/skills"));
   state[key].hash = createHash("sha256").update(old).digest("hex");
   writeFileSync(statePath, JSON.stringify(state));
   put(home, ".claude/skills/jobspipe/SKILL.md", old);
-  const { rmSync } = await import("node:fs");
   rmSync(join(home, ".cursor/skills/jobspipe"), { recursive: true });
   const result = await setup(home, "refresh", "--yes");
   assert.equal(result.code, 0, result.stderr);
   assert.equal(read(home, ".claude/skills/jobspipe/SKILL.md"), SKILL);
   assert.ok(!existsSync(join(home, ".cursor/skills/jobspipe")));
+});
+
+const CLAUDE_SKILL = ".claude/skills/jobspipe";
+const SHARED_SKILL = ".agents/skills/jobspipe";
+
+function installedBy03(home, dir, clients) {
+  const old = "the skill as 0.3 wrote it";
+  const path = put(home, `${dir}/SKILL.md`, old);
+  const record = { kind: "skill", path, hash: createHash("sha256").update(old).digest("hex"), clients, created: true };
+  put(home, ".config/jobspipe/managed.json", JSON.stringify({ [`skill|${path}`]: record }));
+}
+
+test("setup refresh gives a skill installed by 0.3 its reference, and undo removes both", async () => {
+  const home = homeWith(".claude");
+  installedBy03(home, CLAUDE_SKILL, ["claude-code"]);
+  const result = await setup(home, "refresh", "--yes");
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(read(home, `${CLAUDE_SKILL}/SKILL.md`), SKILL);
+  assert.equal(read(home, `${CLAUDE_SKILL}/reference/api.md`), REFERENCE);
+  assert.match((await setup(home, "refresh", "--yes")).stdout, /up to date/i);
+  assert.equal((await setup(home, "undo", "--yes")).code, 0);
+  assert.ok(!existsSync(join(home, CLAUDE_SKILL)));
+});
+
+test("undo on an install by 0.3 that was never refreshed still removes it", async () => {
+  const home = homeWith(".claude");
+  installedBy03(home, CLAUDE_SKILL, ["claude-code"]);
+  assert.equal((await setup(home, "undo", "--yes")).code, 0);
+  assert.ok(!existsSync(join(home, CLAUDE_SKILL)));
+});
+
+for (const args of [["refresh"], ["--client", "codex"]]) {
+  test(`setup ${args.join(" ")} keeps the new reference for every agent that shares the skill`, async () => {
+    const home = tempHome();
+    installedBy03(home, SHARED_SKILL, ["codex", "goose"]);
+    await setup(home, ...args, "--yes");
+    await setup(home, "undo", "--client", "codex", "--yes");
+    assert.equal(read(home, `${SHARED_SKILL}/reference/api.md`), REFERENCE);
+    await setup(home, "undo", "--client", "goose", "--yes");
+    assert.ok(!existsSync(join(home, SHARED_SKILL)));
+  });
+}
+
+test("refresh does not bring back a reference the person deleted", async () => {
+  const home = homeWith(".claude");
+  await setup(home, "--yes");
+  rmSync(join(home, CLAUDE_SKILL, "reference"), { recursive: true });
+  await setup(home, "refresh", "--yes");
+  assert.ok(!existsSync(join(home, CLAUDE_SKILL, "reference")));
+});
+
+test("a skill that setup leaves alone gets no reference next to it", async () => {
+  const home = homeWith(".claude");
+  put(home, `${CLAUDE_SKILL}/SKILL.md`, "my own skill");
+  await setup(home, "--yes");
+  assert.ok(!existsSync(join(home, CLAUDE_SKILL, "reference")));
+});
+
+test("undo leaves files the person added next to the skill", async () => {
+  const home = homeWith(".claude");
+  await setup(home, "--yes");
+  put(home, `${CLAUDE_SKILL}/reference/notes.md`, "mine");
+  await setup(home, "undo", "--yes");
+  assert.deepEqual(snapshot(home), { [`${CLAUDE_SKILL}/reference/notes.md`]: "mine" });
 });
 
 function fakeNpm(home, exit = 0) {

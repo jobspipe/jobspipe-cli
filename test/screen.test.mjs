@@ -1,3 +1,4 @@
+import "./isolate.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { INTRO_FRAMES, LOGO_WIDTH, SWEEP_FRAMES, logoRows } from "../lib/logo.mjs";

@@ -1,3 +1,4 @@
+import "./isolate.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -98,7 +99,7 @@ test("a 402 says the account is out of credits, not that a monthly request quota
 test("the CLI, its help and its skill docs use no em dashes or semicolons in prose", () => {
   const prose = (text) => text.replace(/```[\s\S]*?```/g, "").replace(/`[^`]*`/g, "");
   assert.ok(!HELP.includes("\u2014"), "help has an em dash");
-  for (const file of ["SKILL.md", "README.md", "AGENTS.md"]) {
+  for (const file of ["SKILL.md", "README.md", "AGENTS.md", "reference/api.md"]) {
     const text = prose(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
     assert.ok(!text.includes("\u2014"), `${file} has an em dash`);
     assert.ok(!/;\s/.test(text), `${file} has a semicolon in prose`);
@@ -110,8 +111,9 @@ test("the skill does not call a 402 a monthly request quota", () => {
   assert.doesNotMatch(skill, /monthly request quota/);
 });
 
-test("the skill stops paging on a null next_cursor, not on a short page: a limit above the plan's page size is capped silently", () => {
-  const skill = readFileSync(new URL("../SKILL.md", import.meta.url), "utf8");
-  assert.doesNotMatch(skill, /until fewer than `limit` rows return/);
-  assert.match(skill, /until `metadata\.next_cursor` is null/);
+test("the skill says a plan caps the page size, and the reference stops paging on a null next_cursor, not on a short page", () => {
+  const [skill, reference] = ["SKILL.md", "reference/api.md"].map((name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8"));
+  for (const text of [skill, reference]) assert.doesNotMatch(text, /until fewer than `limit` rows return/);
+  assert.match(skill, /plan caps `--limit`/);
+  assert.match(reference, /until `metadata\.next_cursor` is null/);
 });
