@@ -1,6 +1,6 @@
 {
   "name": "jobspipe-cli",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "CLI, agent skill and one-command agent setup for the JobsPipe API: job postings, hiring companies, salaries and tech stacks.",
   "type": "module",
   "bin": {
