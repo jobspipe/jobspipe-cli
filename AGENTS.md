@@ -4,8 +4,8 @@ Instructions for AI coding agents working with the JobsPipe API and this CLI.
 
 JobsPipe is a developer API with two functions over one host and one key:
 
-1. **Job search**: live, normalized job postings from 60+ ATS and job-board
-   sources (Workday, Greenhouse, Lever, Ashby, LinkedIn, and more), keyed per
+1. **Job search**: live, normalized job postings from 60+ sources across 160+ countries
+   (Workday, Greenhouse, Lever, Ashby, LinkedIn, and more), keyed per
    source.
 2. **Tech search (stack scan)**: detect the technologies a domain runs, with
    confidence scores.
@@ -13,9 +13,8 @@ JobsPipe is a developer API with two functions over one host and one key:
 ## Install this skill
 
 ```bash
-npx skills add jobspipe/jobspipe-cli
-npm i -g jobspipe-cli
-export JOBSPIPE_API_KEY=jp_live_YOUR_KEY
+npx -y jobspipe-cli init
+jobspipe login
 ```
 
 Get a free key at https://jobspipe.dev/signup. A new account gets 1,000 credits
@@ -27,19 +26,21 @@ The full agent skill, with every filter, response shape and error code, is in
 ## Commands
 
 ```bash
-jobspipe jobs --title "software engineer" --country US --remote --limit 5
-jobspipe jobs '{"description_or":["rust"],"posted_at_max_age_days":7,"limit":10}'
-jobspipe stack stripe.com
+jobspipe jobs --title "software engineer" --country US --remote --limit 5 --agent
+jobspipe count --by country --title "software engineer" --agent
+jobspipe salary --title "software engineer" --country US --agent
+jobspipe stack stripe.com --agent
 jobspipe --help
 ```
 
-Both print JSON to stdout. Authenticate with `JOBSPIPE_API_KEY` (or `--api-key`).
+Data commands print JSON to stdout. Authenticate with `jobspipe login`, or set
+`JOBSPIPE_API_KEY`, which wins over a login.
 
 ## Conventions for agents
 
 - Prefer the CLI for one-off lookups. Call the REST API directly
   (`https://api.jobspipe.dev`) when integrating into code.
-- A raw filter object (positional arg or stdin) overrides flags and exposes the
+- A raw filter object (positional arg, or `-` for stdin) overrides flags and exposes the
   full job-search surface. Use it when a flag does not exist.
 - Respect quota and rate limits: `402` means the account is out of credits, `429` means
   slow down and retry.

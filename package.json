@@ -1,7 +1,7 @@
 {
   "name": "jobspipe-cli",
-  "version": "0.2.0",
-  "description": "CLI and agent skill for the JobsPipe API: search live job postings and scan a company's tech stack.",
+  "version": "0.3.0",
+  "description": "CLI, agent skill and one-command agent setup for the JobsPipe API: job postings, hiring companies, salaries and tech stacks.",
   "type": "module",
   "bin": {
     "jobspipe": "bin/jobspipe.mjs",
@@ -9,11 +9,12 @@
   },
   "files": [
     "bin",
+    "lib",
     "SKILL.md",
     "README.md"
   ],
   "scripts": {
-    "test": "node --test"
+    "test": "node --test --test-timeout=20000 --test-force-exit"
   },
   "engines": {
     "node": ">=18"
