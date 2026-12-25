@@ -6,6 +6,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync,
 import { dirname, join } from "node:path";
 import { run, tempHome } from "./helpers.mjs";
 import { newPicker, pressKey } from "../lib/picker.mjs";
+import { isPublished } from "../lib/published.mjs";
 
 const SKILL = readFileSync(new URL("../SKILL.md", import.meta.url), "utf8");
 const REFERENCE = readFileSync(new URL("../reference/api.md", import.meta.url), "utf8");
@@ -367,4 +368,81 @@ test("init without a terminal says why the setup screen did not open and what to
   assert.match(result.stderr, /terminal window/);
   assert.match(result.stderr, /--dry-run/);
   assert.match(result.stderr, /--yes/);
+});
+
+const PUBLISHED_SKILL = readFileSync(new URL("../fixtures/published-skill-0.1.md", import.meta.url), "utf8");
+
+test("setup updates an unedited copy of a skill we published, adds its reference, and says so", async () => {
+  const home = homeWith(".codex");
+  put(home, `${SHARED_SKILL}/SKILL.md`, PUBLISHED_SKILL);
+  assert.match((await setup(home, "--dry-run")).stdout, /SKILL\.md {2}\(replaces an older JobsPipe version\)/);
+  assert.equal(read(home, `${SHARED_SKILL}/SKILL.md`), PUBLISHED_SKILL);
+  const result = await setup(home, "--yes");
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /replaces an older JobsPipe version/);
+  assert.doesNotMatch(result.stdout, /alone/);
+  assert.equal(read(home, `${SHARED_SKILL}/SKILL.md`), SKILL);
+  assert.equal(read(home, `${SHARED_SKILL}/reference/api.md`), REFERENCE);
+});
+
+test("init updates an older published skill too", async () => {
+  const home = homeWith(".codex");
+  put(home, `${SHARED_SKILL}/SKILL.md`, PUBLISHED_SKILL);
+  const result = await init(home, "--yes", "--skip-install");
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(read(home, `${SHARED_SKILL}/SKILL.md`), SKILL);
+});
+
+test("an older published skill with one edit is left alone, with how to replace it", async () => {
+  const home = homeWith(".codex");
+  const edited = `${PUBLISHED_SKILL}my own line\n`;
+  put(home, `${SHARED_SKILL}/SKILL.md`, edited);
+  const result = await setup(home, "--yes");
+  assert.equal(read(home, `${SHARED_SKILL}/SKILL.md`), edited);
+  assert.match(result.stdout, /did not install.*delete it and run setup again/);
+  assert.ok(!existsSync(join(home, SHARED_SKILL, "reference")));
+});
+
+test("undo puts the older published skill back byte for byte, also after a refresh", async () => {
+  const home = homeWith(".codex");
+  put(home, `${SHARED_SKILL}/SKILL.md`, PUBLISHED_SKILL);
+  put(home, `${SHARED_SKILL}/bin/jobspipe.mjs`, "old command");
+  const before = snapshot(home);
+  await setup(home, "--yes");
+  await setup(home, "refresh", "--yes");
+  const result = await setup(home, "undo", "--yes");
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /Remove skill for codex.*SKILL\.md {2}\(puts the older version back\)/);
+  assert.deepEqual(snapshot(home), before);
+});
+
+test("two agents that reach one older skill through a linked folder both get the update, and undo restores it", async () => {
+  const home = homeWith(".claude/skills", ".codex");
+  put(home, `${SHARED_SKILL}/SKILL.md`, PUBLISHED_SKILL);
+  symlinkSync("../../.agents/skills/jobspipe", join(home, CLAUDE_SKILL));
+  const result = await setup(home, "--yes");
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(read(home, `${CLAUDE_SKILL}/SKILL.md`), SKILL);
+  assert.ok(lstatSync(join(home, CLAUDE_SKILL)).isSymbolicLink());
+  const undone = await setup(home, "undo", "--yes");
+  assert.equal(undone.code, 0, undone.stderr);
+  assert.equal(read(home, `${SHARED_SKILL}/SKILL.md`), PUBLISHED_SKILL);
+  assert.ok(!existsSync(join(home, SHARED_SKILL, "reference")));
+  assert.ok(lstatSync(join(home, CLAUDE_SKILL)).isSymbolicLink());
+});
+
+test("a skill that another installer took back to an older published version is updated again", async () => {
+  const home = homeWith(".codex");
+  await setup(home, "--yes");
+  put(home, `${SHARED_SKILL}/SKILL.md`, PUBLISHED_SKILL);
+  await setup(home, "--yes");
+  assert.equal(read(home, `${SHARED_SKILL}/SKILL.md`), SKILL);
+});
+
+test("published files are known by content, whatever their line endings, so the next version can replace this one", () => {
+  assert.ok(isPublished("skill", PUBLISHED_SKILL));
+  assert.ok(isPublished("skill", PUBLISHED_SKILL.replaceAll("\n", "\r\n")));
+  assert.ok(!isPublished("skill", "my own skill"));
+  assert.ok(isPublished("skill", SKILL), "add this SKILL.md to lib/published.mjs");
+  assert.ok(isPublished("reference", REFERENCE), "add this reference/api.md to lib/published.mjs");
 });

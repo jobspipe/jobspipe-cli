@@ -28,8 +28,10 @@ installs the `jobspipe` command with npm. Needs Node.js 18 or later.
 Skill and MCP server: `claude-code`, `codex`, `cursor`, `gemini`, `opencode`,
 `copilot`, `windsurf`, `cline`. Skill only: `goose`, `pi`, `hermes`, `openclaw`, `agy`.
 
-Setup leaves alone anything it did not write, such as a skill you already had, a
-symlinked file or a config with comments, and says so. To manage it later:
+An older JobsPipe skill added with `npx skills add` is updated, as long as you have not
+edited it, and `setup undo` puts it back. Setup leaves alone anything else it did not write,
+such as a skill of your own, a symlinked file or a config with comments, and says so. To
+manage it later:
 
 ```bash
 jobspipe setup --client cursor
@@ -238,6 +240,9 @@ From 0.1, mistakes that used to be ignored are errors: an unknown flag, a limit 
 number, or a search with no filter. A failed call used to exit 1 whatever the reason.
 
 ## Develop
+
+When `SKILL.md` or `reference/api.md` changes, add its new SHA-256 to `lib/published.mjs`, so later
+versions recognise it. A test checks this.
 
 ```bash
 npm test
